@@ -1,0 +1,44 @@
+name: Share my build
+description: Add your filament changer to the collection without using git
+title: "[Build] "
+labels: ["new build"]
+body:
+  - type: input
+    id: printer
+    attributes:
+      label: Printer
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Status
+      options: [Idea, Designed, Printed, Working]
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: About it
+      description: How it works, number of colours, firmware, and what does not work yet.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files and photos
+      description: Drag in a zip with the STL and STEP files and at least one picture, or link to them.
+    validations:
+      required: true
+  - type: textarea
+    id: credits
+    attributes:
+      label: Credits
+      description: Anything you built on, with links.
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Permission
+      options:
+        - label: I made this, or its license lets me share it, and it can be published here under the MIT license or the open license I named above.
+          required: true

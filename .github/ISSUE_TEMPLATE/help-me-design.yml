@@ -1,0 +1,44 @@
+name: Help me design one
+description: Get help designing a filament changer for your printer
+title: "[Design help] "
+labels: ["design help"]
+body:
+  - type: input
+    id: printer
+    attributes:
+      label: Printer
+      description: Brand and exact model. Mention any upgrades to the extruder or hotend.
+    validations:
+      required: true
+  - type: dropdown
+    id: firmware
+    attributes:
+      label: Firmware
+      options: [Klipper, Marlin, Other, I don't know]
+    validations:
+      required: true
+  - type: input
+    id: colours
+    attributes:
+      label: How many colours?
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to print with it?
+      description: A few colour changes per print needs a different design than changes on every layer.
+    validations:
+      required: true
+  - type: textarea
+    id: photos
+    attributes:
+      label: Photos and measurements
+      description: The tool head from the front, the side and above, and where the spools could go. A link to CAD of your printer helps a lot. Check that photos show nothing private.
+    validations:
+      required: true
+  - type: textarea
+    id: parts
+    attributes:
+      label: Parts, tools and budget
+      description: Motors, boards or feeders you already have, and roughly what you want to spend.
