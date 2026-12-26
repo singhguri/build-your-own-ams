@@ -32,11 +32,27 @@ WHEEL_L, WHEEL_IN = 13.5, 26.25   # length, distance from lane centre to its inn
 BRG_D, BRG_W, BRG_OUT = 22.1, 7.0, 0.2
 # ---- tool head joiner, origin = filament axis at the top of the extruder inlet
 ANG = 16.0           # angle of the four inlets
-MERGE = 20.0         # height where they meet
+CUT = 9.0            # height of the blade: the joiner starts here, the cutter base is below it
+MERGE = CUT+20       # height where they meet
 SW_X = 10.5          # filament axis to the switch's mounting hole line
-BALL_Z = 12.0
+BALL_Z = CUT+12
 BACK = 6.8          # flat back of the joiner, where the bracket bolts on
-EAR_X, EAR_Z, EAR_TOP = 16.5, 34.0, 38.5
+EAR_X, EAR_Z, EAR_TOP = 16.5, CUT+34, CUT+38.5
+
+# ---- cutter: a 9 mm snap-off blade piece (2 segments) on a slider, pushed by a lever
+PIVOT = (22.0, 10.0)
+ARM_L, ARM_W = 30.0, 8.0
+OPEN, SHUT = 18.0, -11.0            # lever angle, waiting and after the cut
+SLIDE_W = 11.1; NOSE_R = SLIDE_W/2
+EDGE = 2.5                          # blade edge to filament axis while waiting
+BOLTS = ((-2.5, -10.4), (9.5, -10.4))
+STOP_X = 137.2                      # stop screw head, from the middle of the frame
+
+
+def slider_x(angle):
+    """Centre of the slider's round nose for a lever angle in degrees."""
+    t = math.radians(angle)
+    return PIVOT[0]+(PIVOT[1]*math.sin(t)-(ARM_W/2+NOSE_R))/math.cos(t)
 
 
 class Part:
@@ -116,19 +132,68 @@ def spacer_long(): return tube(2*(WHEEL_IN-BRG_OUT))
 def spacer_short(): return tube(LANE/2-(WHEEL_IN-BRG_OUT)-BRG_W)
 
 
-def hub(top=52.0):
+def hexagon(x, y, flats=5.7):
+    h = flats/2/math.cos(math.pi/6)
+    return [(x+h*math.cos(math.radians(30+60*i)), y+h*math.sin(math.radians(30+60*i))) for i in range(6)]
+
+
+FOOT = [(-7.2, -13.6), (13.2, -13.6), (15.5, -5.7), (19, 4), (26.2, 6.5), (26.2, 14.2), (17.5, 14.2), (17, 9), (-7.2, 9)]
+
+
+def cutter_base():
+    """Sits over the extruder inlet. The slider and blade drop in from above, the joiner closes it."""
     p = Part()
-    front = [(-6.5, -1.5), (13.5, -1.5), (13.5, 17), (6.5, 20.5), (13, 36), (13, 54), (-13, 54), (-13, 36), (-6.5, 22)]
-    side = [(-7, -1.5), (BACK, -1.5), (BACK, EAR_TOP+0.5), (13, 45.2), (13, 54), (-13, 54), (-13, 36), (-7, 22)]
+    p.poly(FOOT, offset=-1.5).extrude(3.5)                              # floor
+    p.poly([(-7.2, -13.6), (13.2, -13.6), (14.2, -5.7), (3.3, -5.7), (3.3, 5.7), (16.5, 5.7), (16.5, 9), (-7.2, 9)],
+           offset=1).extrude(CUT-1, "join")                              # walls round the slider
+    p.cyl(5.0, CUT-1, (*PIVOT, 1), op="join")                            # lever axle
+    p.revolve([(0, -3), (4.6, -3), (4.6, 0.2), (2, 0.2), (1.2, 1.8), (1.2, 7.4), (2, 8.4), (2, 12), (0, 12)],
+              (0, 0, 0), (1, 0, 0), (0, 0, 1))
+    p.box((-5.6, -4.9, CUT-0.6), (5, 4.9, CUT+1))                        # blade slot
+    for x, y in (*BOLTS, PIVOT):
+        p.cyl(3.2, 14, (x, y, -2)); p.cyl(6.2, 2.4, (x, y, -2))
+    return p
+
+
+def cutter_slider():
+    """x = 0 is the middle of the round nose, the blade points to -x."""
+    p = Part(); w = NOSE_R; f = 8.5-slider_x(OPEN); h = 6.85
+    p.poly([(f, -w), (0, -w)]+[(w*math.cos(math.radians(a)), w*math.sin(math.radians(a))) for a in range(-80, 81, 10)]+[(0, w), (f, w)]).extrude(h)
+    k = math.tan(math.radians(30)); back = EDGE-slider_x(OPEN)+9/math.cos(math.radians(30))+0.1
+    p.poly([(f-9, -4.45), (back-4.45*k, -4.45), (back+4.45*k, 4.45), (f-9, 4.45)], offset=h-0.5).extrude(2, "cut")
+    p.box((f-1, -2.5, -1), (f+9.5, 2.5, 5))                              # pen spring
+    return p
+
+
+def cutter_lever():
+    p = Part(); w = ARM_W/2
+    p.poly([(-w, 0), (-w, -ARM_L)]+[(w*math.cos(math.radians(a)), -ARM_L+w*math.sin(math.radians(a))) for a in range(190, 351, 10)]+[(w, -ARM_L), (w, 0)]).extrude(6.6)
+    p.cyl(9, 6.6, (0, 0, 0), op="join"); p.cyl(5.3, 9, (0, 0, -1))
+    return p
+
+
+def cutter_stop():
+    """Printed upside down, so y is flipped too: y = towards the front, z = 756 minus the height in Elegoo's CAD."""
+    p = Part(); top = 756.0; z = top-745.55
+    p.poly([(164, 89), (145, 89), (145, 76), (164, 76), (164, 16), (212, 16), (212, 24), (178, 89)]).extrude(top-743)
+    p.poly(rect(164, 16, 212, 24)).extrude(top-724, "join")
+    p.cyl(11, 80, (178.7, 19.2, z), "Y"); p.cyl(5.4, 12, (178.7, 10, z), "Y")   # wheel bolt, 3.2 mm under its head
+    p.cyl(2.8, 20, (144, 82.5, top-747.8), "X")                                  # M3 x 20 stop screw cuts its own thread
+    return p
+
+
+def hub():
+    p = Part(); c = CUT
+    front = [(-6.5, c), (13.5, c), (13.5, c+17), (6.5, c+20.5), (13, c+36), (13, c+54), (-13, c+54), (-13, c+36), (-6.5, c+22)]
+    side = [(-7, c), (BACK, c), (BACK, EAR_TOP+0.5), (13, c+45.2), (13, c+54), (-13, c+54), (-13, c+36), (-7, c+22)]
     p.poly(front, {"origin": [0, 40, 0], "x_dir": [1, 0, 0], "y_dir": [0, 0, 1]}).extrude(80)
     p.poly(side, {"origin": [-40, 0, 0], "x_dir": [0, 1, 0], "y_dir": [0, 0, 1]}).extrude(80, "intersect")
+    p.poly(FOOT, offset=c).extrude(3, "join")                            # foot that closes the cutter
     # ears that bolt to the bracket: flush with the back, above the extruder lever, no overhang past 45 degrees
-    p.poly([(-6, 17), (-20.5, 31.5), (-20.5, EAR_TOP), (20.5, EAR_TOP), (20.5, 31.5), (6, 17)],
+    p.poly([(-6, c+17), (-20.5, c+31.5), (-20.5, EAR_TOP), (20.5, EAR_TOP), (20.5, c+31.5), (6, c+17)],
            {"origin": [0, BACK, 0], "x_dir": [1, 0, 0], "y_dir": [0, 0, 1]}).extrude(4, "join")
     for x in (-EAR_X, EAR_X): p.cyl(3.4, 8, (x, 1, EAR_Z), "Y")
-    # filament exit: cup over the inlet boss, lead-in cone, 2.4 channel
-    p.revolve([(0, -3), (4.6, -3), (4.6, 0.2), (2, 0.2), (1.2, 1.8), (1.2, MERGE+0.6), (0, MERGE+0.6)],
-              (0, 0, 0), (1, 0, 0), (0, 0, 1))
+    p.cyl(2.4, MERGE+0.6-c+1, (0, 0, c-1))                               # the blade shears against this hole
     # four inlets: channel, PTFE seat, M6 thread bore, flat for the fitting
     a = math.radians(ANG)
     for k in range(4):
@@ -138,32 +203,33 @@ def hub(top=52.0):
         p.revolve([(0, -0.5), (1.2, -0.5), (1.2, 19), (2.1, 21), (2.1, 26), (2.65, 26), (2.65, 33), (24, 33), (24, 70), (0, 70)],
                   (0, 0, MERGE), pr, ax)
     # filament switch: 3/16 in ball + Omron D2F, screwed from the front
-    p.box((5.5, -20, -5), (20, 3, 20))
+    p.box((5.5, -20, c+3), (20, 3, c+20))
     p.cyl(5.0, 6, (0.1, 0, BALL_Z), "X")
     for z in (BALL_Z+1.25, BALL_Z-5.25): p.cyl(1.7, 3.8, (SW_X, 2.5, z), "Y")
+    for x, y in (*BOLTS, PIVOT):
+        p.cyl(3.2, 5, (x, y, c-1)); p.poly(hexagon(x, y), offset=c+1.6).extrude(3, "cut")
     return p
 
 
 def hub_test():
-    """Bottom 21 mm of the joiner: tune the ball and switch before printing the real one."""
-    p = hub(); p.box((-40, -40, 19), (40, 40, 80)); return p
+    """Foot and switch of the joiner only: try the cutter and the switch before printing the real one."""
+    p = hub(); p.box((-40, -40, CUT+19), (40, 40, 99)); return p
 
 
 def bracket():
     """Printed face down. Sketch x = tool head x, y = height above the extruder inlet, z = towards the X beam."""
     cx = 0.95; L, Rr = -29.05-cx, 30.9-cx; b = 719.2-742.3; t = EAR_TOP
     p = Part()
-    p.poly([(L-7.5, b), (L+3.0, b), (L+3.0, 17), (L+14, 28), (Rr-13.5, 28), (Rr-2.5, 17), (Rr-2.5, b), (Rr+7.5, b),
+    p.poly([(L-7.5, b), (L+2.4, b), (L+2.4, CUT+17), (L+14, CUT+28), (Rr-13.5, CUT+28), (Rr-2.35, CUT+17), (Rr-2.35, b), (Rr+7.5, b),
             (Rr+7.5, t-6), (Rr+1.5, t), (L-1.5, t), (L-7.5, t-6)]).extrude(6)
-    p.box((L-7.5, b, 5), (L+3.0, -8, 10), "join"); p.box((Rr-2.5, b, 5), (Rr+7.5, -8, 10), "join")   # pads to the shroud tabs
+    p.box((L-7.5, b, 5), (L+2.4, -8, 10), "join"); p.box((Rr-2.35, b, 5), (Rr+7.5, -8, 10), "join")   # pads to the shroud tabs
     z = 721.9-742.3
     for x in (L, Rr):                                                  # open slots for the two shroud screws
         p.box((x-1.7, b-1, -1), (x+1.7, z, 11)); p.cyl(3.4, 12, (x, z, -1))
         p.box((x-3.3, b-1, -1), (x+3.3, z, 4)); p.cyl(6.6, 5, (x, z, -1))
     for x in (-EAR_X, EAR_X):
         p.cyl(3.4, 8, (x, EAR_Z, -1))
-        h = 5.7/2/math.cos(math.pi/6)
-        p.poly([(x+h*math.cos(math.radians(30+60*i)), EAR_Z+h*math.sin(math.radians(30+60*i))) for i in range(6)], offset=3.4).extrude(4, "cut")
+        p.poly(hexagon(x, EAR_Z), offset=3.4).extrude(4, "cut")
     return p
 
 
@@ -174,7 +240,8 @@ def tube_comb():
     return p
 
 
-PARTS = {f.__name__: f for f in (frame, feeder_shelf, tray, wheel, spacer_long, spacer_short, hub, hub_test, bracket, tube_comb)}
+PARTS = {f.__name__: f for f in (frame, feeder_shelf, tray, wheel, spacer_long, spacer_short, cutter_base, cutter_slider,
+                                    cutter_lever, cutter_stop, hub, hub_test, bracket, tube_comb)}
 
 
 def build(name):
